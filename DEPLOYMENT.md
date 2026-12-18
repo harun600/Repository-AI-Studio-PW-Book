@@ -10,7 +10,7 @@
 1. Upload the ZIP to the staging document root using cPanel File Manager.
 2. Extract the ZIP. Place the application files directly in the intended document root (so `index.php` and `install.php` are at its root).
 3. Copy `config.example.php` to `config.php`.
-4. Edit `config.php` with the database name, database username, database password and host supplied by cPanel. Keep the password private; never upload `config.php) to GitHub.
+4. Edit `config.php` with the database name, database username, database password and host supplied by cPanel. Keep the password private; never upload `config.php` to GitHub.
 5. Visit `https://YOUR-STAGING-DOMAIN/install.php`, create the first administrator, and wait for the installation-complete message.
 6. Delete `install.php` immediately after setup. Keep the hidden `.installed` lock file.
 7. Open `https://YOUR-STAGING-DOMAIN/` and sign in. Confirm the browser shows HTTPS.
