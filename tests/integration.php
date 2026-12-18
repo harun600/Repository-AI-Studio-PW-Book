@@ -60,5 +60,7 @@ try {
  if((int)$q->fetchColumn()!==1)throw new RuntimeException('expense cashbook entry mismatch');
  $q=$pdo->query("SELECT setting_value FROM app_settings WHERE setting_key='vat_rate'");
  if((float)$q->fetchColumn()!==15.0)throw new RuntimeException('default VAT setting mismatch');
+ $q=$pdo->query("SELECT setting_value FROM app_settings WHERE setting_key='vat_enabled'");
+ if((int)$q->fetchColumn()!==1)throw new RuntimeException('VAT must be enabled by default');
  echo "Database integration checks passed: schema, sales, payments, stock, expenses, returns, VAT setting and cashbook.\n";
 } catch(Throwable $e) { if($pdo->inTransaction())$pdo->rollBack(); fwrite(STDERR,$e->getMessage()."\n"); exit(1); }
