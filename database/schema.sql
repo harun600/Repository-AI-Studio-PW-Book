@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS sales (
  invoice_no VARCHAR(40) NOT NULL UNIQUE,
  customer_id BIGINT UNSIGNED NULL,
  subtotal DECIMAL(12,2) NOT NULL,
+ vat_rate DECIMAL(5,2) NOT NULL DEFAULT 15.00,
+ vat_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
  total DECIMAL(12,2) NOT NULL,
  amount_paid DECIMAL(12,2) NOT NULL DEFAULT 0,
  amount_due DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -99,3 +101,30 @@ CREATE TABLE IF NOT EXISTS audit_log (
  INDEX idx_audit_created(created_at),
  CONSTRAINT fk_audit_user FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS expenses (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ expense_date DATE NOT NULL,
+ category VARCHAR(100) NOT NULL,
+ description VARCHAR(255) NOT NULL,
+ amount DECIMAL(12,2) NOT NULL,
+ created_by BIGINT UNSIGNED NOT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX idx_expense_date(expense_date),
+ CONSTRAINT fk_expense_user FOREIGN KEY(created_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sale_returns (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ sale_id BIGINT UNSIGNED NOT NULL UNIQUE,
+ refund_amount DECIMAL(12,2) NOT NULL,
+ reason VARCHAR(255) NOT NULL,
+ processed_by BIGINT UNSIGNED NOT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ CONSTRAINT fk_return_sale FOREIGN KEY(sale_id) REFERENCES sales(id),
+ CONSTRAINT fk_return_user FOREIGN KEY(processed_by) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS app_settings (
+ setting_key VARCHAR(80) PRIMARY KEY,
+ setting_value VARCHAR(255) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO app_settings(setting_key,setting_value) VALUES('vat_rate','15.00') ON DUPLICATE KEY UPDATE setting_value=setting_value;
