@@ -9,7 +9,7 @@ check(due(79.99,20)===59.99,'decimal due calculation');
 $schema=file_get_contents(__DIR__.'/../database/schema.sql');
 foreach(['users','customers','products','sales','sale_items','daily_book_entries','technicians','technician_jobs','audit_log'] as $table) check(str_contains($schema,'CREATE TABLE IF NOT EXISTS '.$table),'schema contains '.$table);
 $app=file_get_contents(__DIR__.'/../index.php');
-foreach(['decimal_input','Product name is required','Amount received','FOR UPDATE','require_csrf();','password_verify','beginTransaction()','session_regenerate_id(true)','reserved[$pid]'] as $needle) check(str_contains($app,$needle),'application security/transaction guard: '.$needle);
+foreach([String.raw`/^(?:\\d+)(?:\\.\\d{1,3})?$/`,'decimal_input','Product name is required','Amount received','FOR UPDATE','require_csrf();','password_verify','beginTransaction()','session_regenerate_id(true)','reserved[$pid]'] as $needle) check(str_contains($app,$needle),'application security/transaction guard: '.$needle);
 $installer=file_get_contents(__DIR__.'/../install.php');
 check(str_contains($installer,"is_file(__DIR__.'/.installed')"),'installer lock after setup');
 echo "Checks: {$checks}\nFailures: ".count($fails)."\n";
