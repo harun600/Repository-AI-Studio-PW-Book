@@ -36,5 +36,29 @@ try {
  if ((float)$q->fetchColumn()!==3.0) throw new RuntimeException('stock deduction mismatch');
  $q=$pdo->prepare('SELECT SUM(amount) FROM daily_book_entries WHERE reference_id=?');$q->execute([$sid]);
  if ((float)$q->fetchColumn()!==30.0) throw new RuntimeException('Daily Book cash total mismatch');
- echo "Database integration checks passed: schema, sale transaction, stock deduction, partial payment, balance, Daily Book entries.\n";
+
+ // Exercise expense and whole-invoice return ledger paths in this disposable database.
+ $pdo->beginTransaction();
+ $pdo->prepare('INSERT INTO expenses(expense_date,category,description,amount,created_by) VALUES(CURDATE(),?,?,?,?)')->execute(['Supplies','CI test expense',7.50,$uid]);
+ $expenseId=(int)$pdo->lastInsertId();
+ $pdo->prepare("INSERT INTO daily_book_entries(entry_date,entry_type,direction,amount,reference_type,reference_id,description,created_by) VALUES(CURDATE(),'expense','out',?,'expense',?,?,?)")->execute([7.50,$expenseId,'CI test expense',$uid]);
+ $q=$pdo->prepare('SELECT * FROM sales WHERE id=? FOR UPDATE');$q->execute([$sid]);$returnedSale=$q->fetch();
+ $q=$pdo->prepare('SELECT * FROM sale_items WHERE sale_id=?');$q->execute([$sid]);$returnItems=$q->fetchAll();
+ foreach($returnItems as $item)$pdo->prepare('UPDATE products SET stock_qty=stock_qty+? WHERE id=?')->execute([$item['quantity'],$item['product_id']]);
+ $refund=(float)$returnedSale['amount_paid'];
+ $pdo->prepare('INSERT INTO sale_returns(sale_id,refund_amount,reason,processed_by) VALUES(?,?,?,?)')->execute([$sid,$refund,'CI test return',$uid]);
+ $pdo->prepare("UPDATE sales SET amount_due=0,status='returned' WHERE id=?")->execute([$sid]);
+ $pdo->prepare("INSERT INTO daily_book_entries(entry_date,entry_type,direction,amount,reference_type,reference_id,description,created_by) VALUES(CURDATE(),'refund','out',?,'sale_return',?,?,?)")->execute([$refund,$sid,'CI test refund',$uid]);
+ $pdo->commit();
+ $q=$pdo->prepare('SELECT stock_qty FROM products WHERE id=?');$q->execute([$pid]);
+ if((float)$q->fetchColumn()!==5.0)throw new RuntimeException('return stock restoration mismatch');
+ $q=$pdo->prepare('SELECT status FROM sales WHERE id=?');$q->execute([$sid]);
+ if($q->fetchColumn()!=='returned')throw new RuntimeException('return status mismatch');
+ $q=$pdo->prepare('SELECT COUNT(*) FROM sale_returns WHERE sale_id=?');$q->execute([$sid]);
+ if((int)$q->fetchColumn()!==1)throw new RuntimeException('return record mismatch');
+ $q=$pdo->prepare("SELECT COUNT(*) FROM daily_book_entries WHERE entry_type='expense' AND reference_id=?");$q->execute([$expenseId]);
+ if((int)$q->fetchColumn()!==1)throw new RuntimeException('expense cashbook entry mismatch');
+ $q=$pdo->query("SELECT setting_value FROM app_settings WHERE setting_key='vat_rate'");
+ if((float)$q->fetchColumn()!==15.0)throw new RuntimeException('default VAT setting mismatch');
+ echo "Database integration checks passed: schema, sales, payments, stock, expenses, returns, VAT setting and cashbook.\n";
 } catch(Throwable $e) { if($pdo->inTransaction())$pdo->rollBack(); fwrite(STDERR,$e->getMessage()."\n"); exit(1); }
