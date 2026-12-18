@@ -35,6 +35,47 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && $action!=='login') {
    if($paid>0) $pdo->prepare("INSERT INTO daily_book_entries(entry_date,entry_type,direction,amount,reference_type,reference_id,description,created_by) VALUES(CURDATE(),'sale','in',?,'sale',?,?,?)")->execute([$paid,$saleId,'POS invoice '.$invoice,current_user()['id']]);
    audit($pdo,'sale_created','sale',$saleId,['invoice'=>$invoice,'total'=>$subtotal,'paid'=>$paid]); $pdo->commit(); $_SESSION['flash']='Invoice '.$invoice.' created.';
   }
+
+  if ($action==='expense_add') {
+   require_role(['admin']); $category=trim($_POST['category']??''); $desc=trim($_POST['description']??''); $amount=round(decimal_input($_POST['amount']??'', 'Expense amount', false),2);
+   if($category==='' || mb_strlen($category)>100 || $desc==='' || mb_strlen($desc)>255) throw new RuntimeException('Enter a valid expense category and description.');
+   $pdo->beginTransaction(); $pdo->prepare('INSERT INTO expenses(expense_date,category,description,amount,created_by) VALUES(CURDATE(),?,?,?,?)')->execute([$category,$desc,$amount,current_user()['id']]); $eid=(int)$pdo->lastInsertId();
+   $pdo->prepare("INSERT INTO daily_book_entries(entry_date,entry_type,direction,amount,reference_type,reference_id,description,created_by) VALUES(CURDATE(),'expense','out',?,'expense',?,?,?)")->execute([$amount,$eid,$desc,current_user()['id']]); audit($pdo,'expense_added','expense',$eid,['amount'=>$amount]); $pdo->commit();
+  }
+  if ($action==='technician_add') {
+   require_role(['admin']); $name=trim($_POST['name']??''); $phone=trim($_POST['phone']??''); if($name==='' || mb_strlen($name)>160 || mb_strlen($phone)>40) throw new RuntimeException('Enter a valid technician name and phone.');
+   $pdo->prepare('INSERT INTO technicians(name,phone) VALUES(?,?)')->execute([$name,$phone?:null]); audit($pdo,'technician_added','technician',(int)$pdo->lastInsertId());
+  }
+  if ($action==='job_assign') {
+   require_role(['admin']); $saleId=(int)($_POST['sale_id']??0); $techId=(int)($_POST['technician_id']??0); $notes=trim($_POST['notes']??'');
+   if($saleId<1 || $techId<1 || mb_strlen($notes)>2000) throw new RuntimeException('Choose a valid invoice and technician.');
+   $pdo->prepare('INSERT INTO technician_jobs(sale_id,technician_id,notes,assigned_by) VALUES(?,?,?,?)')->execute([$saleId,$techId,$notes?:null,current_user()['id']]); audit($pdo,'job_assigned','technician_job',(int)$pdo->lastInsertId());
+  }
+  if ($action==='job_update') {
+   require_role(['admin','technician']); $jobId=(int)($_POST['job_id']??0); $status=$_POST['status']??'';
+   if(!in_array($status,['assigned','in_progress','completed','cancelled'],true)) throw new RuntimeException('Invalid job status.');
+   $pdo->prepare('UPDATE technician_jobs SET status=? WHERE id=?')->execute([$status,$jobId]); audit($pdo,'job_status_updated','technician_job',$jobId,['status'=>$status]);
+  }
+  if ($action==='user_add') {
+   require_role(['admin']); $username=trim($_POST['username']??''); $display=trim($_POST['display_name']??''); $password=(string)($_POST['password']??''); $role=$_POST['role']??'cashier';
+   if(!preg_match('/^[A-Za-z0-9_.-]{3,80}$/',$username) || $display==='' || mb_strlen($display)>160 || strlen($password)<12 || !in_array($role,['admin','cashier','technician'],true)) throw new RuntimeException('Use a valid username, display name, role and password of at least 12 characters.');
+   $pdo->prepare('INSERT INTO users(username,password_hash,display_name,role) VALUES(?,?,?,?)')->execute([$username,password_hash($password,PASSWORD_DEFAULT),$display,$role]); audit($pdo,'user_added','user',(int)$pdo->lastInsertId());
+  }
+  if ($action==='vat_update') {
+   require_role(['admin']); $rate=decimal_input($_POST['vat_rate']??'', 'VAT rate'); if($rate>100) throw new RuntimeException('VAT rate cannot exceed 100%.');
+   $pdo->prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('vat_rate',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)")->execute([number_format($rate,2,'.','')]); audit($pdo,'vat_rate_updated','setting',null,['vat_rate'=>$rate]);
+  }
+  if ($action==='return_sale') {
+   require_role(['admin']); $saleId=(int)($_POST['sale_id']??0); $reason=trim($_POST['reason']??''); if($reason==='' || mb_strlen($reason)>255) throw new RuntimeException('A return reason is required.');
+   $pdo->beginTransaction(); $q=$pdo->prepare('SELECT * FROM sales WHERE id=? FOR UPDATE'); $q->execute([$saleId]); $sale=$q->fetch();
+   if(!$sale || $sale['status']==='returned') throw new RuntimeException('Invoice not found or already returned.');
+   $q=$pdo->prepare('SELECT * FROM sale_items WHERE sale_id=?'); $q->execute([$saleId]); $items=$q->fetchAll();
+   foreach($items as $item){$lock=$pdo->prepare('SELECT id FROM products WHERE id=? FOR UPDATE');$lock->execute([$item['product_id']]);if(!$lock->fetch()) throw new RuntimeException('A returned product no longer exists.');$pdo->prepare('UPDATE products SET stock_qty=stock_qty+? WHERE id=?')->execute([$item['quantity'],$item['product_id']]);}
+   $refund=round((float)$sale['amount_paid'],2); $pdo->prepare('INSERT INTO sale_returns(sale_id,refund_amount,reason,processed_by) VALUES(?,?,?,?)')->execute([$saleId,$refund,$reason,current_user()['id']]);
+   $pdo->prepare("UPDATE sales SET amount_due=0,status='returned' WHERE id=?")->execute([$saleId]);
+   if($refund>0)$pdo->prepare("INSERT INTO daily_book_entries(entry_date,entry_type,direction,amount,reference_type,reference_id,description,created_by) VALUES(CURDATE(),'refund','out',?,'sale_return',?,?,?)")->execute([$refund,$saleId,'Refund '.$sale['invoice_no'],current_user()['id']]);
+   audit($pdo,'sale_returned','sale',$saleId,['refund'=>$refund,'reason'=>$reason]); $pdo->commit();
+  }
   if ($action==='collect_payment') {
    require_role(['admin','cashier']); $saleId=(int)$_POST['sale_id']; $amount=round(decimal_input($_POST['amount']??'', 'Payment amount', false),2); if($amount<=0) throw new RuntimeException('Payment must be positive.');
    $pdo->beginTransaction(); $s=$pdo->prepare('SELECT * FROM sales WHERE id=? FOR UPDATE'); $s->execute([$saleId]); $sale=$s->fetch(); if(!$sale || $amount>(float)$sale['amount_due']) throw new RuntimeException('Invoice not found or payment exceeds balance.');
