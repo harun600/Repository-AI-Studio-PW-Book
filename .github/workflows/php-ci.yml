@@ -44,7 +44,7 @@ jobs:
         if: matrix.php == '8.1'
         run: |
           mkdir -p dist
-          zip -r dist/PointOfWear_Books_POS_staging.zip . -x ".git/*" "config.php" ".installed" "vendor/*" "storage/*" "dist/*"
+          zip -r dist/PointOfWear_Books_POS_staging.zip . -x ".git/*" ".github/*" "tests/*" "config.php" ".installed" "vendor/*" "storage/*" "dist/*"
           sha256sum dist/PointOfWear_Books_POS_staging.zip > dist/SHA256SUMS.txt
       - name: Upload hosting ZIP
         if: matrix.php == '8.1'
