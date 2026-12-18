@@ -24,4 +24,15 @@ function audit(PDO $pdo, string $action, string $type, ?int $id, array $details=
  $s=$pdo->prepare('INSERT INTO audit_log(user_id,action,entity_type,entity_id,details_json,ip_address) VALUES(?,?,?,?,?,?)');
  $s->execute([current_user()['id'] ?? null,$action,$type,$id,json_encode($details,JSON_UNESCAPED_UNICODE),$_SERVER['REMOTE_ADDR'] ?? null]);
 }
+function decimal_input($value, string $label, bool $allowZero = true): float {
+ $raw = trim((string)$value);
+ if ($raw === '' || !preg_match('/^(?:\\d+)(?:\\.\\d{1,3})?$/', $raw)) {
+  throw new RuntimeException($label.' must be a valid non-negative number (up to 3 decimal places).');
+ }
+ $number = (float)$raw;
+ if (!is_finite($number) || (!$allowZero && $number <= 0)) {
+  throw new RuntimeException($label.($allowZero ? ' is invalid.' : ' must be greater than zero.'));
+ }
+ return $number;
+}
 function money($n): string { return number_format((float)$n,2,'.',','); }
