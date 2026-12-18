@@ -41,11 +41,13 @@ jobs:
           TEST_DB_PASS: ci-root-password
         run: php tests/integration.php
       - name: Build hosting ZIP
+        if: matrix.php == '8.1'
         run: |
           mkdir -p dist
           zip -r dist/PointOfWear_Books_POS_staging.zip . -x ".git/*" "config.php" ".installed" "vendor/*" "storage/*" "dist/*"
           sha256sum dist/PointOfWear_Books_POS_staging.zip > dist/SHA256SUMS.txt
       - name: Upload hosting ZIP
+        if: matrix.php == '8.1'
         uses: actions/upload-artifact@v4
         with:
           name: PointOfWear_Books_POS_staging
