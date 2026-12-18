@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 $configPath=__DIR__.'/config.php';
+if (is_file(__DIR__.'/.installed')) { http_response_code(403); exit('Installer is locked. Remove this file only when intentionally reinstalling on a backed-up database.'); }
 if (!is_file($configPath)) { exit('First copy config.example.php to config.php and edit database credentials.'); }
 $c=require $configPath;
 $dsn='mysql:host='.$c['db_host'].';dbname='.$c['db_name'].';charset=utf8mb4';
