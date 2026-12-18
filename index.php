@@ -16,13 +16,18 @@ $action=$_POST['action']??'';
 if ($_SERVER['REQUEST_METHOD']==='POST' && $action!=='login') {
  require_csrf();
  try {
-  if ($action==='product_add') { require_role(['admin']); $s=$pdo->prepare('INSERT INTO products(sku,name,price,stock_qty) VALUES(?,?,?,?)'); $s->execute([trim($_POST['sku']??'')?:null,trim($_POST['name']??''),(float)$_POST['price'],(float)$_POST['stock']]); audit($pdo,'product_add','product',(int)$pdo->lastInsertId()); }
-  if ($action==='customer_add') { require_role(['admin','cashier']); $s=$pdo->prepare('INSERT INTO customers(name,phone,email) VALUES(?,?,?)'); $s->execute([trim($_POST['name']??''),trim($_POST['phone']??''),trim($_POST['email']??'')]); audit($pdo,'customer_add','customer',(int)$pdo->lastInsertId()); }
+  if ($action==='product_add') { require_role(['admin']); $name=trim($_POST['name']??''); if($name==='' || mb_strlen($name)>180) throw new RuntimeException('Product name is required and must be 180 characters or fewer.');
+   $price=decimal_input($_POST['price']??'', 'Product price'); $stock=decimal_input($_POST['stock']??'', 'Opening stock');
+   $sku=trim($_POST['sku']??''); if($sku!=='' && mb_strlen($sku)>80) throw new RuntimeException('SKU must be 80 characters or fewer.');
+   $s=$pdo->prepare('INSERT INTO products(sku,name,price,stock_qty) VALUES(?,?,?,?)'); $s->execute([$sku?:null,$name,$price,$stock]); audit($pdo,'product_add','product',(int)$pdo->lastInsertId()); }
+  if ($action==='customer_add') { require_role(['admin','cashier']); $name=trim($_POST['name']??''); if($name==='' || mb_strlen($name)>180) throw new RuntimeException('Customer name is required and must be 180 characters or fewer.');
+   $phone=trim($_POST['phone']??''); $email=trim($_POST['email']??''); if(mb_strlen($phone)>40 || mb_strlen($email)>190 || ($email!=='' && !filter_var($email,FILTER_VALIDATE_EMAIL))) throw new RuntimeException('Enter a valid email and a phone number within the allowed length.');
+   $s=$pdo->prepare('INSERT INTO customers(name,phone,email) VALUES(?,?,?)'); $s->execute([$name,$phone?:null,$email?:null]); audit($pdo,'customer_add','customer',(int)$pdo->lastInsertId()); }
   if ($action==='sale') {
-   require_role(['admin','cashier']); $ids=$_POST['product_id']??[]; $qtys=$_POST['quantity']??[]; if (!$ids || count($ids)!==count($qtys)) throw new RuntimeException('Add at least one valid item.');
+   require_role(['admin','cashier']); $ids=$_POST['product_id']??[]; $qtys=$_POST['quantity']??[]; if (!$ids || count($ids)>3 || count($ids)!==count($qtys)) throw new RuntimeException('Add at least one valid item.');
    $pdo->beginTransaction(); $lines=[]; $subtotal=0; $reserved=[];
-   foreach($ids as $i=>$id) { $q=(float)$qtys[$i]; if ($q<=0) throw new RuntimeException('Quantity must be positive.'); $s=$pdo->prepare('SELECT id,name,price,stock_qty FROM products WHERE id=? AND active=1 FOR UPDATE'); $s->execute([(int)$id]); $p=$s->fetch(); if(!$p) throw new RuntimeException('Product unavailable.'); $pid=(int)$p['id']; $reserved[$pid]=($reserved[$pid]??0)+$q; if ((float)$p['stock_qty']<$reserved[$pid]) throw new RuntimeException('Insufficient stock for combined product quantity.'); $line=round((float)$p['price']*$q,2); $subtotal=round($subtotal+$line,2); $lines[]=[$p,$q,$line]; }
-   $paid=round((float)($_POST['amount_paid']??0),2); if($paid<0 || $paid>$subtotal) throw new RuntimeException('Payment must be between zero and invoice total.');
+   foreach($ids as $i=>$id) { $q=decimal_input($qtys[$i]??'', 'Quantity', false); if ($q<=0) throw new RuntimeException('Quantity must be positive.'); $s=$pdo->prepare('SELECT id,name,price,stock_qty FROM products WHERE id=? AND active=1 FOR UPDATE'); $s->execute([(int)$id]); $p=$s->fetch(); if(!$p) throw new RuntimeException('Product unavailable.'); $pid=(int)$p['id']; $reserved[$pid]=($reserved[$pid]??0)+$q; if ((float)$p['stock_qty']<$reserved[$pid]) throw new RuntimeException('Insufficient stock for combined product quantity.'); $line=round((float)$p['price']*$q,2); $subtotal=round($subtotal+$line,2); $lines[]=[$p,$q,$line]; }
+   $paid=round(decimal_input($_POST['amount_paid']??'', 'Amount received'),2); if($paid<0 || $paid>$subtotal) throw new RuntimeException('Payment must be between zero and invoice total.');
    $customer=($_POST['customer_id']??'')!==''?(int)$_POST['customer_id']:null; $due=round($subtotal-$paid,2); $status=$due<=0?'paid':($paid>0?'partial':'due'); $method=$_POST['payment_method']??'cash'; if(!in_array($method,['cash','card','bank','credit'],true)) throw new RuntimeException('Invalid payment method.');
    $invoice='PW-'.date('Ymd').'-'.strtoupper(bin2hex(random_bytes(3)));
    $s=$pdo->prepare('INSERT INTO sales(invoice_no,customer_id,subtotal,total,amount_paid,amount_due,payment_method,status,created_by) VALUES(?,?,?,?,?,?,?,?,?)'); $s->execute([$invoice,$customer,$subtotal,$subtotal,$paid,$due,$method,$status,current_user()['id']]); $saleId=(int)$pdo->lastInsertId();
@@ -31,7 +36,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && $action!=='login') {
    audit($pdo,'sale_created','sale',$saleId,['invoice'=>$invoice,'total'=>$subtotal,'paid'=>$paid]); $pdo->commit(); $_SESSION['flash']='Invoice '.$invoice.' created.';
   }
   if ($action==='collect_payment') {
-   require_role(['admin','cashier']); $saleId=(int)$_POST['sale_id']; $amount=round((float)$_POST['amount'],2); if($amount<=0) throw new RuntimeException('Payment must be positive.');
+   require_role(['admin','cashier']); $saleId=(int)$_POST['sale_id']; $amount=round(decimal_input($_POST['amount']??'', 'Payment amount', false),2); if($amount<=0) throw new RuntimeException('Payment must be positive.');
    $pdo->beginTransaction(); $s=$pdo->prepare('SELECT * FROM sales WHERE id=? FOR UPDATE'); $s->execute([$saleId]); $sale=$s->fetch(); if(!$sale || $amount>(float)$sale['amount_due']) throw new RuntimeException('Invoice not found or payment exceeds balance.');
    $newPaid=(float)$sale['amount_paid']+$amount; $newDue=round((float)$sale['total']-$newPaid,2); $pdo->prepare('UPDATE sales SET amount_paid=?,amount_due=?,status=? WHERE id=?')->execute([$newPaid,$newDue,$newDue<=0?'paid':'partial',$saleId]);
    $pdo->prepare("INSERT INTO daily_book_entries(entry_date,entry_type,direction,amount,reference_type,reference_id,description,created_by) VALUES(CURDATE(),'payment','in',?,'payment',?,?,?)")->execute([$amount,$saleId,'Balance payment '.$sale['invoice_no'],current_user()['id']]); audit($pdo,'payment_collected','sale',$saleId,['amount'=>$amount]); $pdo->commit();
