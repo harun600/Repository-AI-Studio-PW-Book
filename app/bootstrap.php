@@ -26,7 +26,7 @@ function audit(PDO $pdo, string $action, string $type, ?int $id, array $details=
 }
 function decimal_input($value, string $label, bool $allowZero = true): float {
  $raw = trim((string)$value);
- if ($raw === '' || !preg_match('/^(?:\\d+)(?:\\.\\d{1,3})?$/', $raw)) {
+ if ($raw === '' || !preg_match('/^(?:\d+)(?:\\.\\d{1,3})?$/', $raw)) {
   throw new RuntimeException($label.' must be a valid non-negative number (up to 3 decimal places).');
  }
  $number = (float)$raw;
