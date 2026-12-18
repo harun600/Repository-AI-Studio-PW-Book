@@ -7,7 +7,7 @@ A PHP 8.1+ / MySQL 8 or MariaDB small-business sales, cashbook and simple POS ap
 - Browser installer and database schema.
 - Product and customer records; stock-aware POS sales with transaction/row locking and duplicate-line stock protection.
 - Cash, card, bank and credit tender selection; partial payments and outstanding balance collection.
-- Configurable VAT rate (default 15%) calculated and stored per invoice; printable invoice view.
+- Admin-controlled VAT enable/disable switch and configurable rate (default 15%); VAT choice/rate is stored per invoice; printable invoice view.
 - Daily Book cash receipts, collections, expenses and refunds.
 - Expense recording and full-invoice return/refund workflow with stock restoration and audit trail.
 - Technician records, job assignment and status tracking.
@@ -19,10 +19,10 @@ A PHP 8.1+ / MySQL 8 or MariaDB small-business sales, cashbook and simple POS ap
 2. Create an empty database and restricted database user.
 3. Copy `config.example.php` to `config.php` and set DB credentials.
 4. Open `install.php` and create the first administrator (12+ character password).
-5. Delete `install.php` and `.installed` after setup.
+5. Delete `install.php` after setup. Keep the hidden `.installed` lock file in place.
 6. Sign in over HTTPS.
 
-Do not commit `config.php`. Back up before upgrades. The installer currently targets a fresh database; no versioned non-destructive migration runner is included.
+Do not commit `config.php`. Back up before upgrades. The installer currently targets a fresh, empty database; it is not an upgrade tool and no versioned non-destructive migration runner is included. Never point it at an existing business database.
 
 ## Tests
 Run `php tests/run.php`. GitHub Actions runs PHP 8.1/8.3 syntax and application checks plus a disposable MySQL integration test. These do not replace browser acceptance, penetration testing, accounting review, or concurrency stress testing.
