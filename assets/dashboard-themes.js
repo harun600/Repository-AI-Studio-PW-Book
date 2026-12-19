@@ -8,7 +8,7 @@
    const response=await fetch(location.pathname+'?live=1&book_id='+encodeURIComponent(bookId)+'&from='+encodeURIComponent(body.dataset.from||'')+'&to='+encodeURIComponent(body.dataset.to||''),{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
    if(!response.ok)return;const d=await response.json();
    const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
-   put('book-balance',money(d.balance));put('report-in',money(d.total_in));put('report-out',money(d.total_out));put('report-net',money(d.net));put('report-count',Number(d.entries||0).toLocaleString());put('live-updated','Updated '+new Date(d.updated_at).toLocaleTimeString());
+   put('book-balance',money(d.balance));put('sales-count',Number(d.sales_today||0).toLocaleString());put('report-in',money(d.total_in));put('report-out',money(d.total_out));put('report-net',money(d.net));put('report-count',Number(d.entries||0).toLocaleString());put('live-updated','Updated '+new Date(d.updated_at).toLocaleTimeString());
    put('today-net-value',money(d.today_net));
    const tbody=document.getElementById('book-entries-body');if(tbody&&Array.isArray(d.rows)){
     tbody.replaceChildren();d.rows.forEach(r=>{const tr=document.createElement('tr');[r.entry_date,r.category||'',r.description,...customFields.map(k=>{let x={};try{x=JSON.parse(r.custom_data||'{}')}catch(e){}return x[k]||''}),r.direction,money(r.amount)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v??'');tr.appendChild(td)});tbody.appendChild(tr)});
