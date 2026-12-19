@@ -127,7 +127,9 @@ if(!$selectedBook) throw new RuntimeException('No active book is configured. Run
   }
   if ($action==='vat_update') {
    require_role(['admin']); $rate=decimal_input($_POST['vat_rate']??'', 'VAT rate'); if($rate>100) throw new RuntimeException('VAT rate cannot exceed 100%.');
-   $pdo->prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('vat_rate',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)")->execute([number_format($rate,2,'.','')]); audit($pdo,'vat_rate_updated','setting',null,['vat_rate'=>$rate]);
+   $enabled=($_POST['vat_enabled']??'0')==='1'?'1':'0';
+   $pdo->prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('vat_rate',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)")->execute([number_format($rate,2,'.','')]);
+   $pdo->prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('vat_enabled',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)")->execute([$enabled]); audit($pdo,'vat_settings_updated','setting',null,['vat_rate'=>$rate,'vat_enabled'=>$enabled]);
   }
   if ($action==='return_sale') {
    require_role(['admin']); $saleId=(int)($_POST['sale_id']??0); $reason=trim($_POST['reason']??''); if($reason==='' || mb_strlen($reason)>255) throw new RuntimeException('A return reason is required.');
