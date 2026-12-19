@@ -20,6 +20,15 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['action']??'')==='login') {
 }
 if (!current_user()) { ?><!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign in</title><style>body{font:16px Arial;background:#f7f9fc;color:#111827}.box{max-width:380px;margin:12vh auto;background:white;padding:28px;border:1px solid #e5e7eb;border-radius:12px}input{width:100%;padding:12px;margin:8px 0 18px;box-sizing:border-box}button{background:#2563eb;color:white;border:0;padding:12px 20px;border-radius:6px}</style><form class="box" method="post"><h2>PointOfWear Books & POS</h2><?=h($err)?><input type="hidden" name="_csrf" value="<?=h(csrf_token())?>"><input type="hidden" name="action" value="login"><label>Username</label><input name="username" required><label>Password</label><input type="password" name="password" required><button>Sign in</button><p><a href="install.php">First-time setup</a></p></form></html><?php exit; }
 require_login();
+if(isset($_GET['live']) && $_GET['live']==='1') {
+ header('Content-Type: application/json; charset=utf-8'); header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+ $liveBook=max(1,(int)($_GET['book_id']??1));$q=$pdo->prepare('SELECT id,opening_balance FROM books WHERE id=? AND active=1');$q->execute([$liveBook]);$book=$q->fetch();if(!$book){http_response_code(404);echo json_encode(['error'=>'Book not found']);exit;}
+ $q=$pdo->prepare("SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount ELSE -amount END),0) FROM daily_book_entries WHERE book_id=? AND entry_date=CURDATE()");$q->execute([$liveBook]);$todayNet=(float)$q->fetchColumn();
+ $q=$pdo->prepare("SELECT COALESCE(SUM(CASE WHEN direction='in' THEN amount ELSE 0 END),0) total_in,COALESCE(SUM(CASE WHEN direction='out' THEN amount ELSE 0 END),0) total_out,COUNT(*) entries FROM daily_book_entries WHERE book_id=? AND entry_date BETWEEN ? AND ?");$q->execute([$liveBook,date('Y-m-01'),date('Y-m-d')]);$summary=$q->fetch();
+ $q=$pdo->prepare("SELECT opening_balance + COALESCE((SELECT SUM(CASE WHEN direction='in' THEN amount ELSE -amount END) FROM daily_book_entries WHERE book_id=?),0) FROM books WHERE id=?");$q->execute([$liveBook,$liveBook]);$balance=(float)$q->fetchColumn();
+ $q=$pdo->prepare('SELECT entry_date,category,description,direction,amount,custom_data FROM daily_book_entries WHERE book_id=? ORDER BY entry_date DESC,id DESC LIMIT 200');$q->execute([$liveBook]);$rows=$q->fetchAll();
+ echo json_encode(['updated_at'=>date(DATE_ATOM),'today_net'=>$todayNet,'total_in'=>(float)$summary['total_in'],'total_out'=>(float)$summary['total_out'],'net'=>(float)$summary['total_in']-(float)$summary['total_out'],'entries'=>(int)$summary['entries'],'balance'=>$balance,'rows'=>$rows],JSON_UNESCAPED_UNICODE);exit;
+}
 $action=$_POST['action']??'';
 if ($_SERVER['REQUEST_METHOD']==='POST' && $action!=='login') {
  require_csrf();
