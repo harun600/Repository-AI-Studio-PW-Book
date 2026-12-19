@@ -1,1 +1,19 @@
 (function(){const keys=["modern-navy","clean-light","executive-dark","soft-business"];const names={"modern-navy":"Modern Navy","clean-light":"Clean Light","executive-dark":"Executive Dark","soft-business":"Soft Business"};function init(){const header=document.querySelector("header"),main=document.querySelector("main.wrap");if(!header||!main)return;let theme=document.body.dataset.theme||"modern-navy";if(!keys.includes(theme))theme="modern-navy";document.documentElement.setAttribute("data-pw-theme",theme);const nav=document.createElement("nav");nav.className="pw-nav";nav.setAttribute("aria-label","Dashboard sections");nav.innerHTML="<a href=\"#overview\">Overview</a><a href=\"#pos\">POS</a><a href=\"#sales\">Sales</a><a href=\"#daily-book\">Daily Book</a><a href=\"#reports\">Reports</a>";main.insertBefore(nav,main.firstChild);const first=main.querySelector(".grid");if(first)first.id="overview";if(document.body.dataset.role==="admin"){const form=document.createElement("form");form.method="post";form.action=location.pathname;form.className="pw-theme-tools";const csrf=document.createElement("input");csrf.type="hidden";csrf.name="_csrf";csrf.value=document.body.dataset.csrf||"";const action=document.createElement("input");action.type="hidden";action.name="action";action.value="theme_update";const label=document.createElement("label");label.textContent="Dashboard design";const select=document.createElement("select");select.name="theme";select.setAttribute("aria-label","Choose dashboard design");keys.forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=names[k];o.selected=k===theme;select.appendChild(o)});select.addEventListener("change",()=>form.submit());form.append(csrf,action,label,select);header.appendChild(form)}document.querySelectorAll("main.wrap .card h3").forEach(h=>{const t=h.textContent.toLowerCase(),c=h.closest(".card");if(t.includes("new pos sale"))c.id="pos";if(t.includes("recent sales"))c.id="sales";if(t.includes("daily book"))c.id="daily-book";if(t.includes("reports"))c.id="reports"})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init()})();
+
+(function(){
+ const body=document.body;if(!body||!body.dataset.bookId)return;
+ const bookId=body.dataset.bookId;const money=n=>'SAR '+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ async function refresh(){
+  try{
+   const response=await fetch(location.pathname+'?live=1&book_id='+encodeURIComponent(bookId),{credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
+   if(!response.ok)return;const d=await response.json();
+   const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value;};
+   put('book-balance',money(d.balance));put('report-in',money(d.total_in));put('report-out',money(d.total_out));put('report-net',money(d.net));put('report-count',Number(d.entries||0).toLocaleString());put('live-updated','Updated '+new Date(d.updated_at).toLocaleTimeString());
+   const net=document.querySelector('.metric');if(net&&net.parentElement&&net.parentElement.textContent.includes("Today's net book movement"))net.textContent=money(d.today_net);
+   const tbody=document.getElementById('book-entries-body');if(tbody&&Array.isArray(d.rows)){
+    tbody.replaceChildren();d.rows.forEach(r=>{const tr=document.createElement('tr');[r.entry_date,r.category||'',r.description,...Object.values(r.custom_data?JSON.parse(r.custom_data):{}),r.direction,money(r.amount)].forEach(v=>{const td=document.createElement('td');td.textContent=String(v??'');tr.appendChild(td)});tbody.appendChild(tr)});
+   }
+  }catch(e){/* Keep last successful values visible during temporary connection failures. */}
+ }
+ refresh();setInterval(refresh,30000);
+})();
