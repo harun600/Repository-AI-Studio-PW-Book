@@ -4,7 +4,9 @@ require __DIR__.'/app/bootstrap.php';
 require_login();
 require_role(['admin']);
 if (!is_file(__DIR__.'/.installed')) { http_response_code(409); exit('This database is not marked as installed. Use the installer for a fresh setup.'); }
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') { http_response_code(405); exit('POST required.'); }
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+ ?><!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Upgrade PointOfWear Books</title><style>body{font:16px Arial;background:#f7f9fc;color:#111827;padding:28px}.box{max-width:560px;margin:8vh auto;background:white;border:1px solid #e5e7eb;border-radius:14px;padding:28px}button{background:#2563eb;color:white;border:0;border-radius:8px;padding:12px 18px}</style><div class="box"><h2>Upgrade Books & POS</h2><p>This safe migration adds multiple books and custom ledger fields. Existing users, products, sales and book entries are retained.</p><p>Take a full database backup before continuing.</p><form method="post"><input type="hidden" name="_csrf" value="<?=h(csrf_token())?>"><button type="submit">Run database upgrade</button></form></div></html><?php exit;
+}
 require_csrf();
 try {
  $pdo->exec("CREATE TABLE IF NOT EXISTS books (
