@@ -78,6 +78,38 @@ if(!$selectedBook) throw new RuntimeException('No active book is configured. Run
    if(!preg_match('/^[A-Za-z0-9_.-]{3,80}$/',$username) || $display==='' || mb_strlen($display)>160 || strlen($password)<12 || !in_array($role,['admin','cashier','technician'],true)) throw new RuntimeException('Use a valid username, display name, role and password of at least 12 characters.');
    $pdo->prepare('INSERT INTO users(username,password_hash,display_name,role) VALUES(?,?,?,?)')->execute([$username,password_hash($password,PASSWORD_DEFAULT),$display,$role]); audit($pdo,'user_added','user',(int)$pdo->lastInsertId());
   }
+  if ($action==='book_create') {
+   require_role(['admin']); $name=trim($_POST['book_name']??''); $description=trim($_POST['book_description']??''); $opening=round(decimal_input($_POST['opening_balance']??'0','Opening balance'),2);
+   if($name==='' || mb_strlen($name)>120 || mb_strlen($description)>255) throw new RuntimeException('Enter a book name (up to 120 characters) and a short description.');
+   $categories=array_values(array_unique(array_filter(array_map('trim',explode(',',(string)($_POST['categories']??''))),fn($v)=>$v!=='' && mb_strlen($v)<=100)));
+   $fields=array_values(array_unique(array_filter(array_map('trim',explode(',',(string)($_POST['custom_fields']??''))),fn($v)=>$v!=='' && mb_strlen($v)<=60)));
+   if(count($categories)>30 || count($fields)>10) throw new RuntimeException('Use up to 30 categories and 10 custom fields.');
+   $q=$pdo->prepare('INSERT INTO books(name,description,opening_balance,opening_date,categories_json,custom_fields_json,created_by) VALUES(?,?,?,?,?,?,?)');
+   $q->execute([$name,$description?:null,$opening,$_POST['opening_date']??date('Y-m-d'),json_encode($categories,JSON_UNESCAPED_UNICODE),json_encode($fields,JSON_UNESCAPED_UNICODE),current_user()['id']]);
+   $bookId=(int)$pdo->lastInsertId(); audit($pdo,'book_created','book',$bookId,['name'=>$name]); $_SESSION['flash']='New book created.';
+  }
+  if ($action==='book_update') {
+   require_role(['admin']); $bookId=(int)($_POST['book_id']??0); $name=trim($_POST['book_name']??''); $description=trim($_POST['book_description']??'');
+   if($bookId<1 || $name==='' || mb_strlen($name)>120 || mb_strlen($description)>255) throw new RuntimeException('Enter a valid book name and description.');
+   $categories=array_values(array_unique(array_filter(array_map('trim',explode(',',(string)($_POST['categories']??''))),fn($v)=>$v!=='' && mb_strlen($v)<=100)));
+   $fields=array_values(array_unique(array_filter(array_map('trim',explode(',',(string)($_POST['custom_fields']??''))),fn($v)=>$v!=='' && mb_strlen($v)<=60)));
+   if(count($categories)>30 || count($fields)>10) throw new RuntimeException('Use up to 30 categories and 10 custom fields.');
+   $q=$pdo->prepare('UPDATE books SET name=?,description=?,categories_json=?,custom_fields_json=? WHERE id=? AND active=1');$q->execute([$name,$description?:null,json_encode($categories,JSON_UNESCAPED_UNICODE),json_encode($fields,JSON_UNESCAPED_UNICODE),$bookId]);
+   audit($pdo,'book_updated','book',$bookId,['name'=>$name]); $_SESSION['flash']='Book settings saved.';
+  }
+  if ($action==='book_entry_add') {
+   require_role(['admin','cashier']); $bookId=(int)($_POST['book_id']??0); $date=$_POST['entry_date']??date('Y-m-d'); $direction=$_POST['direction']??''; $category=trim($_POST['category']??''); $description=trim($_POST['description']??''); $amount=round(decimal_input($_POST['amount']??'','Amount',false),2);
+   if(!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/',$date) || !in_array($direction,['in','out'],true) || $category==='' || mb_strlen($category)>100 || $description==='' || mb_strlen($description)>255) throw new RuntimeException('Enter a valid date, category, direction, amount and description.');
+   $q=$pdo->prepare('SELECT custom_fields_json FROM books WHERE id=? AND active=1');$q->execute([$bookId]);$fieldJson=$q->fetchColumn();if($fieldJson===false)throw new RuntimeException('Selected book is unavailable.');
+   $fields=json_decode((string)$fieldJson,true)?:[];$custom=[];$submitted=$_POST['custom_field']??[];
+   foreach($fields as $field){$value=trim((string)($submitted[$field]??''));if($value!=='' && mb_strlen($value)>255)throw new RuntimeException('Custom field values must be 255 characters or fewer.');if($value!=='')$custom[$field]=$value;}
+   $q=$pdo->prepare("INSERT INTO daily_book_entries(book_id,entry_date,entry_type,category,direction,amount,reference_type,reference_id,description,custom_data,created_by) VALUES(?,?,'manual',?,?,?,NULL,NULL,?,?,?)");
+   $q->execute([$bookId,$date,$category,$direction,$amount,$category,$description,json_encode($custom,JSON_UNESCAPED_UNICODE),current_user()['id']]);
+   $entryId=(int)$pdo->lastInsertId();audit($pdo,'book_entry_added','book_entry',$entryId,['book_id'=>$bookId,'amount'=>$amount,'direction'=>$direction]);$_SESSION['flash']='Book entry saved.';
+  }
+  if ($action==='book_archive') {
+   require_role(['admin']);$bookId=(int)($_POST['book_id']??0);if($bookId===1)throw new RuntimeException('The original Daily Book cannot be archived.');$pdo->prepare('UPDATE books SET active=0 WHERE id=?')->execute([$bookId]);audit($pdo,'book_archived','book',$bookId);$_SESSION['flash']='Book archived. Existing entries were retained.';
+  }
   if ($action==='theme_update') {
    require_role(['admin']); $theme=$_POST['theme']??'modern-navy'; if(!in_array($theme,['modern-navy','clean-light','executive-dark','soft-business'],true)) throw new RuntimeException('Invalid dashboard design.');
    $pdo->prepare("INSERT INTO app_settings(setting_key,setting_value) VALUES('dashboard_theme',?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)")->execute([$theme]); audit($pdo,'dashboard_theme_updated','setting',null,['theme'=>$theme]); $_SESSION['flash']='Dashboard design saved.';
