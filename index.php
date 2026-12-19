@@ -115,7 +115,7 @@ if(!$selectedBook) throw new RuntimeException('No active book is configured. Run
    $fields=json_decode((string)$fieldJson,true)?:[];$custom=[];$submitted=$_POST['custom_field']??[];
    foreach($fields as $field){$value=trim((string)($submitted[$field]??''));if($value!=='' && mb_strlen($value)>255)throw new RuntimeException('Custom field values must be 255 characters or fewer.');if($value!=='')$custom[$field]=$value;}
    $q=$pdo->prepare("INSERT INTO daily_book_entries(book_id,entry_date,entry_type,category,direction,amount,reference_type,reference_id,description,custom_data,created_by) VALUES(?,?,'manual',?,?,?,NULL,NULL,?,?,?)");
-   $q->execute([$bookId,$date,$category,$direction,$amount,$category,$description,json_encode($custom,JSON_UNESCAPED_UNICODE),current_user()['id']]);
+   $q->execute([$bookId,$date,$category,$direction,$amount,$description,json_encode($custom,JSON_UNESCAPED_UNICODE),current_user()['id']]);
    $entryId=(int)$pdo->lastInsertId();audit($pdo,'book_entry_added','book_entry',$entryId,['book_id'=>$bookId,'amount'=>$amount,'direction'=>$direction]);$_SESSION['flash']='Book entry saved.';
   }
   if ($action==='book_archive') {
