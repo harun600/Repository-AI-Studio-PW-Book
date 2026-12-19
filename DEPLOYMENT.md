@@ -15,7 +15,7 @@
 6. Delete `install.php` immediately after setup. Keep the hidden `.installed` lock file.
 7. Open `https://YOUR-STAGING-DOMAIN/` and sign in. Confirm the browser shows HTTPS.
 
-## First checks on staging
+## Existing installation upgrade (preserve business data)\n- Take a verified backup of the complete website directory and database.\n- Upload the updated files over the existing app, preserving `config.php` and `.installed`.\n- Sign in as Admin and open `/upgrade.php`; submit the one-time migration form.\n- The migration creates the Books table, adds book/category/custom-field columns, and assigns legacy cashbook rows to the original Daily Book. It does not delete sales, products, users or ledger rows.\n- Delete `upgrade.php` after the success message. Keep `.installed`. Do not run the fresh installer for an in-place upgrade.\n\n## First checks on staging
 - Create a test product and customer.
 - Make a test sale with VAT enabled, then disable VAT in Admin and make another test sale. Confirm the first invoice keeps its original VAT and the second has zero VAT.
 - Test partial payment, balance collection, expense, full return/refund, stock restoration, technician assignment, user roles and invoice printing.
