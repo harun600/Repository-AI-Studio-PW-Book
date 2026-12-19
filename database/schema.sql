@@ -54,19 +54,40 @@ CREATE TABLE IF NOT EXISTS sale_items (
  CONSTRAINT fk_items_sale FOREIGN KEY(sale_id) REFERENCES sales(id),
  CONSTRAINT fk_items_product FOREIGN KEY(product_id) REFERENCES products(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS books (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ name VARCHAR(120) NOT NULL,
+ description VARCHAR(255) NULL,
+ opening_balance DECIMAL(12,2) NOT NULL DEFAULT 0,
+ opening_date DATE NOT NULL,
+ categories_json LONGTEXT NULL,
+ custom_fields_json LONGTEXT NULL,
+ active TINYINT(1) NOT NULL DEFAULT 1,
+ created_by BIGINT UNSIGNED NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_books_name(name),
+ INDEX idx_books_active(active),
+ CONSTRAINT fk_books_user FOREIGN KEY(created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT INTO books(id,name,description,opening_balance,opening_date,active) VALUES(1,'Daily Book','Default cashbook',0,CURDATE(),1) ON DUPLICATE KEY UPDATE name=VALUES(name);
 CREATE TABLE IF NOT EXISTS daily_book_entries (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ book_id BIGINT UNSIGNED NOT NULL DEFAULT 1,
  entry_date DATE NOT NULL,
- entry_type ENUM('sale','payment','expense','refund','adjustment') NOT NULL,
+ entry_type ENUM('sale','payment','expense','refund','adjustment','manual') NOT NULL,
+ category VARCHAR(100) NULL,
  direction ENUM('in','out') NOT NULL,
  amount DECIMAL(12,2) NOT NULL,
- reference_type VARCHAR(40) NOT NULL,
- reference_id BIGINT UNSIGNED NOT NULL,
+ reference_type VARCHAR(40) NULL,
+ reference_id BIGINT UNSIGNED NULL,
  description VARCHAR(255) NOT NULL,
+ custom_data LONGTEXT NULL,
  created_by BIGINT UNSIGNED NOT NULL,
  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
  UNIQUE KEY uq_book_reference(entry_type,reference_type,reference_id,direction),
  INDEX idx_book_date(entry_date),
+ INDEX idx_book_ledger(book_id,entry_date),
+ CONSTRAINT fk_book_ledger FOREIGN KEY(book_id) REFERENCES books(id),
  CONSTRAINT fk_book_user FOREIGN KEY(created_by) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS technicians (
