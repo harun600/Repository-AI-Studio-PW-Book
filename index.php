@@ -35,9 +35,15 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && $action!=='login') {
    require_role(['admin','cashier']); $ids=$_POST['product_id']??[]; $qtys=$_POST['quantity']??[]; if (!$ids || count($ids)>3 || count($ids)!==count($qtys)) throw new RuntimeException('Add at least one valid item.');
    $pdo->beginTransaction(); $lines=[]; $subtotal=0; $reserved=[];
    foreach($ids as $i=>$id) { $q=decimal_input($qtys[$i]??'', 'Quantity', false); if ($q<=0) throw new RuntimeException('Quantity must be positive.'); $s=$pdo->prepare('SELECT id,name,price,stock_qty FROM products WHERE id=? AND active=1 FOR UPDATE'); $s->execute([(int)$id]); $p=$s->fetch(); if(!$p) throw new RuntimeException('Product unavailable.'); $pid=(int)$p['id']; $reserved[$pid]=($reserved[$pid]??0)+$q; if ((float)$p['stock_qty']<$reserved[$pid]) throw new RuntimeException('Insufficient stock for combined product quantity.'); $line=round((float)$p['price']*$q,2); $subtotal=round($subtotal+$line,2); $lines[]=[$p,$q,$line]; }
-   $vatEnabled=(int)$pdo->query("SELECT COALESCE((SELECT setting_value FROM app_settings WHERE setting_key='vat_enabled' LIMIT 1),'1')")->fetchColumn()===1; $vatEnabled=(int)$pdo->query("SELECT COALESCE((SELECT setting_value FROM app_settings WHERE setting_key='vat_enabled' LIMIT 1),'1')")->fetchColumn()===1; $vatRate=(float)($pdo->query("SELECT setting_value FROM app_settings WHERE setting_key='vat_rate'")->fetchColumn() ?: 15);
+   $vatEnabled=(int)$pdo->query("SELECT COALESCE((SELECT setting_value FROM app_settings WHERE setting_key='vat_enabled' LIMIT 1),'1')")->fetchColumn()===1; $vatRate=(float)($pdo->query("SELECT setting_value FROM app_settings WHERE setting_key='vat_rate'")->fetchColumn() ?: 15);
+$vatEnabled=(int)$pdo->query("SELECT COALESCE((SELECT setting_value FROM app_settings WHERE setting_key='vat_enabled' LIMIT 1),'1')")->fetchColumn()===1;
 $dashboardTheme=(string)($pdo->query("SELECT setting_value FROM app_settings WHERE setting_key='dashboard_theme'")->fetchColumn() ?: 'modern-navy');
-if(!in_array($dashboardTheme,['modern-navy','clean-light','executive-dark','soft-business'],true)) $dashboardTheme='modern-navy'; if(!$vatEnabled) $vatRate=0.0; $vat=round($subtotal*$vatRate/100,2); $total=round($subtotal+$vat,2);
+if(!in_array($dashboardTheme,['modern-navy','clean-light','executive-dark','soft-business'],true)) $dashboardTheme='modern-navy';
+$books=$pdo->query('SELECT * FROM books WHERE active=1 ORDER BY id')->fetchAll();
+$selectedBookId=max(1,(int)($_GET['book_id']??1));
+$bookQuery=$pdo->prepare('SELECT * FROM books WHERE id=? AND active=1');$bookQuery->execute([$selectedBookId]);$selectedBook=$bookQuery->fetch();
+if(!$selectedBook){$selectedBook=$books[0]??null;$selectedBookId=(int)($selectedBook['id']??1);}
+if(!$selectedBook) throw new RuntimeException('No active book is configured. Run the database upgrade.'); if(!$vatEnabled) $vatRate=0.0; $vat=round($subtotal*$vatRate/100,2); $total=round($subtotal+$vat,2);
    $paid=round(decimal_input($_POST['amount_paid']??'', 'Amount received'),2); if($paid<0 || $paid>$total) throw new RuntimeException('Payment must be between zero and invoice total.');
    $customer=($_POST['customer_id']??'')!==''?(int)$_POST['customer_id']:null; $due=round($total-$paid,2); $status=$due<=0?'paid':($paid>0?'partial':'due'); $method=$_POST['payment_method']??'cash'; if(!in_array($method,['cash','card','bank','credit'],true)) throw new RuntimeException('Invalid payment method.');
    $invoice='PW-'.date('Ymd').'-'.strtoupper(bin2hex(random_bytes(3)));
