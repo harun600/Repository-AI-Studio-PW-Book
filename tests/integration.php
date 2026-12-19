@@ -62,5 +62,15 @@ try {
  if((float)$q->fetchColumn()!==15.0)throw new RuntimeException('default VAT setting mismatch');
  $q=$pdo->query("SELECT setting_value FROM app_settings WHERE setting_key='vat_enabled'");
  if((int)$q->fetchColumn()!==1)throw new RuntimeException('VAT must be enabled by default');
- echo "Database integration checks passed: schema, sales, payments, stock, expenses, returns, VAT setting and cashbook.\n";
+ // Exercise independent books, custom columns, opening balance and manual ledger entries.
+ $pdo->prepare("INSERT INTO books(name,description,opening_balance,opening_date,categories_json,custom_fields_json,created_by) VALUES(?,?,?,?,?,?,?)")->execute(['CI Bank Book','Test bank ledger',100.00,date('Y-m-d'),json_encode(['Transfer','Fees']),json_encode(['Reference','Department']),$uid]);
+ $bookId=(int)$pdo->lastInsertId();
+ $pdo->prepare("INSERT INTO daily_book_entries(book_id,entry_date,entry_type,category,direction,amount,reference_type,reference_id,description,custom_data,created_by) VALUES(?,CURDATE(),'manual','Transfer','in',25.50,NULL,NULL,'CI transfer',?,?)")->execute([$bookId,json_encode(['Reference'=>'TRX-001','Department'=>'Office']),$uid]);
+ $q=$pdo->prepare("SELECT opening_balance + COALESCE((SELECT SUM(CASE WHEN direction='in' THEN amount ELSE -amount END) FROM daily_book_entries WHERE book_id=? AND entry_date>=?),0) FROM books WHERE id=?");$q->execute([$bookId,date('Y-m-d'),$bookId]);
+ if((float)$q->fetchColumn()!==125.50)throw new RuntimeException('multi-book opening balance or ledger total mismatch');
+ $q=$pdo->prepare('SELECT custom_data FROM daily_book_entries WHERE book_id=?');$q->execute([$bookId]);$custom=json_decode($q->fetchColumn(),true);
+ if(($custom['Reference']??'')!=='TRX-001' || ($custom['Department']??'')!=='Office')throw new RuntimeException('custom book columns were not saved');
+ $q=$pdo->prepare('SELECT COUNT(*) FROM daily_book_entries WHERE book_id=1');$q->execute();
+ if((int)$q->fetchColumn()<1)throw new RuntimeException('default Daily Book legacy ledger was not retained');
+ echo "Database integration checks passed: schema, sales, payments, stock, expenses, returns, VAT setting, cashbook and multi-book ledger.\n";
 } catch(Throwable $e) { if($pdo->inTransaction())$pdo->rollBack(); fwrite(STDERR,$e->getMessage()."\n"); exit(1); }
