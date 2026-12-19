@@ -11,7 +11,7 @@ foreach(['users','customers','products','sales','sale_items','daily_book_entries
 $bootstrap=file_get_contents(__DIR__.'/../app/bootstrap.php');
 check(str_contains($bootstrap,'function decimal_input'),'decimal validation helper');
 $app=file_get_contents(__DIR__.'/../index.php');
-foreach(['decimal_input','Product name is required','Amount received','FOR UPDATE','require_csrf();','password_verify','beginTransaction()','session_regenerate_id(true)','reserved[$pid]','expense_add','return_sale','technician_add','job_assign','job_update','user_add','vat_update','vat_enabled','VAT status','book_create','book_update','book_entry_add','book_archive','live=1','data-book-id','vat_amount','window.print'] as $needle) check(str_contains($app,$needle),'application security/transaction guard: '.$needle);
+foreach(['decimal_input','Product name is required','Amount received','FOR UPDATE','require_csrf();','password_verify','beginTransaction()','session_regenerate_id(true)','reserved[$pid]','expense_add','return_sale','technician_add','job_assign','job_update','user_add','vat_update','vat_enabled','VAT status','book_create','book_update','book_entry_add','book_archive',"$_GET['live']",'data-book-id','vat_amount','window.print'] as $needle) check(str_contains($app,$needle),'application security/transaction guard: '.$needle);
 $installer=file_get_contents(__DIR__.'/../install.php');
 check(str_contains($installer,"is_file(__DIR__.'/.installed')"),'installer lock after setup');
 echo "Checks: {$checks}\nFailures: ".count($fails)."\n";
