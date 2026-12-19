@@ -30,6 +30,7 @@ try {
  if(!$has('daily_book_entries','custom_data'))$pdo->exec('ALTER TABLE daily_book_entries ADD COLUMN custom_data LONGTEXT NULL AFTER description');
  $pdo->exec("ALTER TABLE daily_book_entries MODIFY entry_type ENUM('sale','payment','expense','refund','adjustment','manual') NOT NULL");
  $pdo->exec('ALTER TABLE daily_book_entries MODIFY reference_type VARCHAR(40) NULL, MODIFY reference_id BIGINT UNSIGNED NULL');
+ $pdo->exec("UPDATE books SET opening_date=COALESCE((SELECT MIN(entry_date) FROM daily_book_entries WHERE book_id=1),CURDATE()) WHERE id=1");
  $q=$pdo->prepare("SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='daily_book_entries' AND INDEX_NAME='idx_book_ledger'");
  if(!(int)$q->fetchColumn())$pdo->exec('ALTER TABLE daily_book_entries ADD INDEX idx_book_ledger(book_id,entry_date)');
  $q=$pdo->prepare("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA=DATABASE() AND TABLE_NAME='daily_book_entries' AND CONSTRAINT_NAME='fk_book_ledger'");
