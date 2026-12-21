@@ -1,0 +1,22 @@
+name: Export v3.5.0 source archive
+on:
+  push:
+    paths:
+      - '.github/workflows/export-v350-source.yml'
+  workflow_dispatch:
+jobs:
+  export-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and stage original archive
+        run: |
+          test -f PointOfWear_DailyBook_Universal_Payments_v3_5_0_STAGING.zip
+          sha256sum PointOfWear_DailyBook_Universal_Payments_v3_5_0_STAGING.zip
+          unzip -t PointOfWear_DailyBook_Universal_Payments_v3_5_0_STAGING.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pointofwear-v350-source
+          path: PointOfWear_DailyBook_Universal_Payments_v3_5_0_STAGING.zip
+          if-no-files-found: error
+          retention-days: 3
